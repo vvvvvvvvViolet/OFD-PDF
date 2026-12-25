@@ -88,6 +88,7 @@ namespace OfdToPdf
             settings = snapshotPath == null ? AppSettings.Load() : new AppSettings();
 
             k = DeviceDpi / 96f;
+            if (snapshotPath != null) drop.ForceMotion();
             AutoScaleMode = AutoScaleMode.None; // fonts are in points already; pixel sizes use k
             Font = Theme.Body;
             BackColor = Theme.Window;

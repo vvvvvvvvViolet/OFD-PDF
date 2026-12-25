@@ -64,6 +64,9 @@ namespace OfdToPdf
             base.Dispose(disposing);
         }
 
+        /// <summary>CI snapshots: animate even though build servers have Windows animations turned off.</summary>
+        public void ForceMotion() { scene.Reduced = false; }
+
         // ---- what the window tells the orb ---------------------------------------------------
 
         public bool Compact
