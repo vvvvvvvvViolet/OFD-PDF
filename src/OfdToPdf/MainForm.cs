@@ -40,7 +40,7 @@ namespace OfdToPdf
         private readonly ModernButton btnSettings = new ModernButton { Kind = ButtonKind.Subtle, IconGlyph = Theme.GlyphSettings };
         private readonly ModernButton btnHelp = new ModernButton { Kind = ButtonKind.Subtle, IconGlyph = Theme.GlyphHelp };
         // Files
-        private readonly DropZone drop = new DropZone();
+        private readonly OrbZone drop = new OrbZone();
         private readonly Panel dropGap = new Panel();
         private readonly Card listCard = new Card();
         private readonly Label lblListTitle = new Label();
@@ -61,7 +61,6 @@ namespace OfdToPdf
         private readonly ComboBox cmbDest = new ComboBox();
         private readonly ComboBox cmbConflict = new ComboBox();
         private readonly ModernButton btnConvert = new ModernButton { Kind = ButtonKind.Accent };
-        private readonly ThinProgress progress = new ThinProgress();
         private readonly Label statusLabel = new Label();
         // Menus
         private readonly ContextMenuStrip settingsMenu = MenuColors.NewMenu();
@@ -315,10 +314,9 @@ namespace OfdToPdf
         {
             var footer = new Card { Dock = DockStyle.Fill, Margin = new Padding(0, Px(12), 0, 0), Padding = new Padding(Px(16), Px(12), Px(16), Px(12)) };
             // Fill (not AutoSize): an auto-sized table grows past the card and clips the button.
-            var t = footerTable = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 3, BackColor = Theme.Card };
+            var t = footerTable = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 2, BackColor = Theme.Card };
             t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            t.RowStyles.Add(new RowStyle(SizeType.Absolute, Px(10))); // progress row is always reserved
             for (int i = 0; i < 4; i++) t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
@@ -349,10 +347,6 @@ namespace OfdToPdf
             statusLabel.Font = Theme.Caption;
             statusLabel.TextAlign = ContentAlignment.MiddleLeft;
             statusLabel.Margin = new Padding(0, Px(8), 0, 0);
-            progress.Dock = DockStyle.Fill;
-            progress.Height = Px(4);
-            progress.Margin = new Padding(0, Px(4), Px(18), 0);
-            progress.Visible = false;
 
             t.Controls.Add(lblDest, 0, 0);
             t.Controls.Add(cmbDest, 1, 0);
@@ -360,8 +354,6 @@ namespace OfdToPdf
             t.Controls.Add(cmbConflict, 3, 0);
             t.Controls.Add(statusLabel, 0, 1);
             t.SetColumnSpan(statusLabel, 5);
-            t.Controls.Add(progress, 0, 2);
-            t.SetColumnSpan(progress, 5);
 
             // The primary button gets its own column so the options table can never push it out.
             var action = new Panel { Dock = DockStyle.Right, Width = Px(220), BackColor = Theme.Card };
@@ -515,6 +507,7 @@ namespace OfdToPdf
                 SetStatus("ไม่มีไฟล์ .ofd ในสิ่งที่เพิ่มเข้ามา");
             else if (added.Count > 0)
                 SetStatus(string.Format("เพิ่ม {0} ไฟล์ — กด \"แปลง\" เมื่อพร้อม (F5)", added.Count));
+            if (added.Count > 0) drop.Eat(added.Count);
             ScanAsync(added);
         }
 
@@ -667,10 +660,8 @@ namespace OfdToPdf
             cts = new CancellationTokenSource();
             var token = cts.Token;
             busy = true;
-            progress.Maximum = rows.Count;
-            progress.Value = 0;
-            progress.Visible = true;
             UpdateUi();
+            drop.Begin(rows.Count);
             SetStatus("กำลังเตรียม…");
 
             await Task.Run(() => Converter.RefreshFonts()); // pick up fonts added since last time
@@ -685,7 +676,15 @@ namespace OfdToPdf
                 int i = list.Items.IndexOf(row);
                 if (i >= 0) list.TopIndex = Math.Min(list.TopIndex, i);
                 index++;
+                drop.StartFile(done.Count, Path.GetFileName(row.FilePath));
                 SetStatus(string.Format("กำลังแปลง {0}/{1}: {2}", index, rows.Count, Path.GetFileName(row.FilePath)));
+
+                if (snapshotPath != null && index <= 2)
+                {
+                    await drop.WhenAsync(index == 1 ? OrbScene.Phase.Eating : OrbScene.Phase.Running);
+                    await Task.Delay(500);
+                    SaveSnapshot(Path.ChangeExtension(snapshotPath, index == 1 ? ".eating.png" : ".running.png"));
+                }
 
                 string path = row.FilePath;
                 var r = await Task.Run(() => Converter.Convert(path, outDir, mode, claimed));
@@ -693,15 +692,18 @@ namespace OfdToPdf
                 if (r.Info != null) row.Info = r.Info;
                 row.State = r.Kind == OutcomeKind.Converted ? State.Done : r.Kind == OutcomeKind.Skipped ? State.Skipped : State.Failed;
                 done.Add(row);
-                progress.Value = done.Count;
                 RefreshRow(row);
             }
 
+            bool cancelled = token.IsCancellationRequested && done.Count < rows.Count;
+            bool anyDone = done.Any(r => r.State == State.Done || r.State == State.Skipped);
+            bool flawed = cancelled || done.Any(r => r.State == State.Failed || r.State == State.Done && r.Outcome.Truncated);
+            if (!closeWhenDone)
+                await drop.FinishAsync(done.Count, !flawed ? OrbMood.Good : anyDone || cancelled ? OrbMood.Warn : OrbMood.Bad);
+
             busy = false;
-            progress.Visible = false;
             cts.Dispose();
             cts = null;
-            bool cancelled = token.IsCancellationRequested;
             UpdateUi(keepStatus: true);
 
             // Show the first result straight away so the user can check it.
@@ -853,7 +855,7 @@ namespace OfdToPdf
             bool any = list.Items.Count > 0;
             drop.Compact = any;
             drop.Dock = any ? DockStyle.Top : DockStyle.Fill;
-            drop.Height = Px(68);
+            drop.Height = Px(124);
             dropGap.Visible = listCard.Visible = any;
             drop.BtnFiles.Enabled = drop.BtnFolder.Enabled = !busy;
 
@@ -1181,20 +1183,25 @@ namespace OfdToPdf
         /// <summary>CI only: render the window to a PNG so the layout can be checked without a screen.</summary>
         private void SaveSnapshotAndExit()
         {
+            SaveSnapshot(snapshotPath);
+            BeginInvoke(new Action(Close));
+        }
+
+        private void SaveSnapshot(string file)
+        {
             try
             {
                 Refresh();
                 using (var bmp = new Bitmap(Width, Height))
                 {
                     DrawToBitmap(bmp, new Rectangle(Point.Empty, Size));
-                    bmp.Save(snapshotPath, ImageFormat.Png);
+                    bmp.Save(file, ImageFormat.Png);
                 }
             }
             catch (Exception ex)
             {
                 Log.Write("snapshot failed: " + ex);
             }
-            BeginInvoke(new Action(Close));
         }
     }
 }

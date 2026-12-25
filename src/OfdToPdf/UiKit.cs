@@ -10,19 +10,19 @@ namespace OfdToPdf
     /// <summary>Windows 11-style palette, fonts and drawing helpers.</summary>
     internal static class Theme
     {
-        public static readonly Color Window = Color.FromArgb(243, 243, 243);
+        public static readonly Color Window = Color.FromArgb(248, 247, 253);
         public static readonly Color Card = Color.White;
-        public static readonly Color CardBorder = Color.FromArgb(229, 229, 229);
+        public static readonly Color CardBorder = Color.FromArgb(231, 228, 243);
         public static readonly Color Text = Color.FromArgb(27, 27, 27);
         public static readonly Color TextSecondary = Color.FromArgb(96, 96, 96);
         public static readonly Color TextDisabled = Color.FromArgb(160, 160, 160);
-        public static readonly Color Accent = Color.FromArgb(0, 95, 184);
-        public static readonly Color AccentHover = Color.FromArgb(25, 110, 191);
-        public static readonly Color AccentPressed = Color.FromArgb(49, 125, 198);
-        public static readonly Color AccentLight = Color.FromArgb(230, 240, 250);
+        public static readonly Color Accent = Color.FromArgb(91, 61, 235);
+        public static readonly Color AccentHover = Color.FromArgb(110, 84, 240);
+        public static readonly Color AccentPressed = Color.FromArgb(129, 106, 243);
+        public static readonly Color AccentLight = Color.FromArgb(238, 234, 254);
         public static readonly Color Hover = Color.FromArgb(245, 245, 245);
         public static readonly Color Pressed = Color.FromArgb(235, 235, 235);
-        public static readonly Color Subtle = Color.FromArgb(250, 250, 250);
+        public static readonly Color Subtle = Color.FromArgb(250, 249, 254);
         public static readonly Color Success = Color.FromArgb(15, 123, 15);
         public static readonly Color Warning = Color.FromArgb(157, 93, 0);
         public static readonly Color WarningFill = Color.FromArgb(226, 148, 0);
@@ -218,121 +218,6 @@ namespace OfdToPdf
         }
     }
 
-    /// <summary>
-    /// Dashed drop target with "choose files / folder" buttons. Large when the list is empty,
-    /// a slim strip once files have been added.
-    /// </summary>
-    internal sealed class DropZone : Control
-    {
-        public readonly ModernButton BtnFiles = new ModernButton { Text = "เลือกไฟล์", IconGlyph = Theme.GlyphAdd };
-        public readonly ModernButton BtnFolder = new ModernButton { Text = "เลือกโฟลเดอร์", IconGlyph = Theme.GlyphFolder };
-        public event Action<string[]> FilesDropped;
-        public Func<bool> CanDrop = () => true;
-        private bool compact, dragOver;
-
-        public bool Compact
-        {
-            get { return compact; }
-            set { if (compact != value) { compact = value; PerformLayout(); Invalidate(); } }
-        }
-
-        public DropZone()
-        {
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                     ControlStyles.ResizeRedraw, true);
-            AllowDrop = true;
-            BackColor = Theme.Window;
-            Font = Theme.Body;
-            BtnFiles.Kind = ButtonKind.Accent;
-            Controls.Add(BtnFiles);
-            Controls.Add(BtnFolder);
-        }
-
-        protected override void OnDragEnter(DragEventArgs e)
-        {
-            bool ok = CanDrop() && e.Data.GetDataPresent(DataFormats.FileDrop);
-            e.Effect = ok ? DragDropEffects.Copy : DragDropEffects.None;
-            dragOver = ok;
-            Invalidate();
-            base.OnDragEnter(e);
-        }
-
-        protected override void OnDragLeave(EventArgs e) { dragOver = false; Invalidate(); base.OnDragLeave(e); }
-
-        protected override void OnDragDrop(DragEventArgs e)
-        {
-            dragOver = false;
-            Invalidate();
-            var files = e.Data.GetData(DataFormats.FileDrop) as string[];
-            if (files != null && CanDrop() && FilesDropped != null) FilesDropped(files);
-            base.OnDragDrop(e);
-        }
-
-        protected override void OnLayout(LayoutEventArgs e)
-        {
-            base.OnLayout(e);
-            float k = Theme.Scale(this);
-            var a = BtnFiles.PreferredSize;
-            var b = BtnFolder.PreferredSize;
-            BtnFiles.Size = a;
-            BtnFolder.Size = b;
-            int gap = (int)(8 * k);
-            if (compact)
-            {
-                int right = Width - (int)(14 * k);
-                BtnFolder.Location = new Point(right - b.Width, (Height - b.Height) / 2);
-                BtnFiles.Location = new Point(BtnFolder.Left - gap - a.Width, (Height - a.Height) / 2);
-            }
-            else
-            {
-                int total = a.Width + gap + b.Width;
-                int y = Height / 2 + (int)(28 * k);
-                BtnFiles.Location = new Point((Width - total) / 2, y);
-                BtnFolder.Location = new Point(BtnFiles.Right + gap, y);
-            }
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            float k = Theme.Scale(this);
-            g.Clear(Theme.ParentBack(this));
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            var rect = new RectangleF(1, 1, Width - 3, Height - 3);
-            using (var path = Theme.Round(rect, 8 * k))
-            using (var brush = new SolidBrush(dragOver ? Theme.AccentLight : Theme.Subtle))
-            using (var pen = new Pen(dragOver ? Theme.Accent : Color.FromArgb(190, 190, 190), Math.Max(1f, 1.2f * k)) { DashStyle = DashStyle.Dash })
-            {
-                g.FillPath(brush, path);
-                g.DrawPath(pen, path);
-            }
-
-            var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-            Color iconColor = dragOver ? Theme.Accent : Theme.TextSecondary;
-            if (compact)
-            {
-                int x = (int)(18 * k);
-                using (var icon = Theme.IconFont(14f))
-                    TextRenderer.DrawText(g, Theme.Glyph(Theme.GlyphDownload, "↓"), icon,
-                        new Rectangle(x, 0, (int)(28 * k), Height), iconColor, flags | TextFormatFlags.VerticalCenter);
-                int textRight = BtnFiles.Left - (int)(12 * k);
-                TextRenderer.DrawText(g, dragOver ? "ปล่อยเพื่อเพิ่มไฟล์" : "ลากไฟล์ .ofd หรือโฟลเดอร์มาวางเพื่อเพิ่ม", Font,
-                    new Rectangle(x + (int)(36 * k), 0, Math.Max(0, textRight - x - (int)(36 * k)), Height), Theme.TextSecondary,
-                    flags | TextFormatFlags.VerticalCenter);
-                return;
-            }
-
-            int mid = Height / 2;
-            using (var icon = Theme.IconFont(30f))
-                TextRenderer.DrawText(g, Theme.Glyph(Theme.GlyphDownload, "↓"), icon,
-                    new Rectangle(0, mid - (int)(110 * k), Width, (int)(56 * k)), iconColor, flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            TextRenderer.DrawText(g, dragOver ? "ปล่อยเพื่อเพิ่มไฟล์" : "ลากไฟล์ .ofd หรือโฟลเดอร์มาวางที่นี่", Theme.Subheading,
-                new Rectangle(0, mid - (int)(50 * k), Width, (int)(30 * k)), Theme.Text, flags | TextFormatFlags.HorizontalCenter);
-            TextRenderer.DrawText(g, "แปลงเป็น PDF ได้ครั้งละหลายไฟล์ · โฟลเดอร์จะรวมไฟล์ในโฟลเดอร์ย่อยด้วย", Theme.Caption,
-                new Rectangle(0, mid - (int)(18 * k), Width, (int)(24 * k)), Theme.TextSecondary, flags | TextFormatFlags.HorizontalCenter);
-        }
-    }
-
     /// <summary>What one row of <see cref="FileList"/> shows.</summary>
     internal sealed class RowView
     {
@@ -482,35 +367,6 @@ namespace OfdToPdf
             int i = IndexFromPoint(e.Location);
             if (i >= 0 && i < Items.Count && e.Button == MouseButtons.Left && MoreRect(GetItemRectangle(i)).Contains(e.Location) && MoreClicked != null)
                 MoreClicked(i, e.Location);
-        }
-    }
-
-    /// <summary>Slim progress bar.</summary>
-    internal sealed class ThinProgress : Control
-    {
-        private int value, maximum = 100;
-        public int Value { get { return value; } set { this.value = Math.Max(0, Math.Min(value, maximum)); Invalidate(); } }
-        public int Maximum { get { return maximum; } set { maximum = Math.Max(1, value); Invalidate(); } }
-
-        public ThinProgress()
-        {
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.Clear(Theme.ParentBack(this));
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float r = Height / 2f;
-            using (var track = Theme.Round(new RectangleF(0, 0, Width - 1, Height - 1), r))
-            using (var b = new SolidBrush(Color.FromArgb(225, 225, 225)))
-                g.FillPath(b, track);
-            float w = (Width - 1) * (float)value / maximum;
-            if (w >= Height)
-                using (var fill = Theme.Round(new RectangleF(0, 0, w, Height - 1), r))
-                using (var b = new SolidBrush(Theme.Accent))
-                    g.FillPath(b, fill);
         }
     }
 
