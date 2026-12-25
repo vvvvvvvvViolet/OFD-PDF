@@ -242,8 +242,10 @@ namespace OfdToPdf
             if (converting)
             {
                 int y = (int)(Height * 0.4f + 26 * k), side = (int)(22 * k), countW = (int)(110 * k), h = (int)(24 * k);
+                // Beside the orb until it is out of the way on the track.
+                int left = scene.State == OrbScene.Phase.Running ? side : (int)(124 * k);
                 TextRenderer.DrawText(g, fileName.Length == 0 ? "กำลังเตรียม…" : fileName, Theme.BodyStrong,
-                    new Rectangle(side, y, Math.Max(0, Width - side * 2 - countW), h), Theme.Text, flags | TextFormatFlags.VerticalCenter);
+                    new Rectangle(left, y, Math.Max(0, Width - left - side - countW), h), Theme.Text, flags | TextFormatFlags.VerticalCenter);
                 TextRenderer.DrawText(g, done + " / " + total + " ไฟล์", Theme.BodyStrong,
                     new Rectangle(Width - side - countW, y, countW, h), Theme.TextSecondary, flags | TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
                 return;
